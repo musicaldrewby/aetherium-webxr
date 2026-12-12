@@ -5,14 +5,14 @@
 
 const PRESETS = {
   hub: {
-    baseFreqs: [110, 164.81, 220, 329.63], // A2, E3, A3, E4 (open warm fifths)
-    filterFreq: 520,
-    noiseLevel: 0.018,
-    noiseFreq: 420,
-    chimeNotes: [440, 493.88, 554.37, 659.25, 739.99, 880],
-    chimeInterval: [3.2, 6.8],
-    waveform: 'sine',
-    padGain: 0.085,
+    baseFreqs: [110, 138.59, 164.81, 207.65, 246.94], // Warm dreamy Amaj9 analog synth pad
+    filterFreq: 460,
+    noiseLevel: 0.022,
+    noiseFreq: 540,
+    chimeNotes: [329.63, 415.3, 493.88, 554.37, 659.25, 830.61],
+    chimeInterval: [2.6, 5.8],
+    waveform: 'triangle',
+    padGain: 0.072,
   },
   grove: {
     baseFreqs: [130.81, 196.0, 246.94, 329.63], // Cmaj7 ethereal

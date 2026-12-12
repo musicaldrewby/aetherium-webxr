@@ -80,7 +80,7 @@ const hudWorldButtons = new Map();
 WORLDS.forEach((w) => {
   const btn = document.createElement('button');
   btn.className = 'hud-btn';
-  btn.textContent = w.id === 'hub' ? 'Sanctuary' : w.name;
+  btn.textContent = w.id === 'hub' ? 'Living Room' : w.name;
   btn.addEventListener('click', () => {
     audio.unlock();
     worldManager.warpTo(w.id);
@@ -227,12 +227,12 @@ renderer.setAnimationLoop((now) => {
   lastTime = now;
   elapsed += dt;
 
-  // Gently orbit preview camera before first entry
+  // Gently pan indoor preview camera before first entry
   if (!hasEntered && !locomotion.inVR && !locomotion.desktopActive) {
-    const orbitAngle = elapsed * 0.11;
-    locomotion.rig.position.set(Math.sin(orbitAngle) * 8.6, 0, Math.cos(orbitAngle) * 8.6);
-    camera.position.set(0, 2.35, 0);
-    camera.lookAt(0, 2.2, -2.5);
+    const pan = Math.sin(elapsed * 0.22);
+    locomotion.rig.position.set(pan * 2.1, 0, 2.35 + Math.cos(elapsed * 0.16) * 0.45);
+    camera.position.set(0, 1.9, 0);
+    camera.lookAt(pan * 0.6, 1.85, -4.5);
   } else {
     locomotion.update(dt, worldManager.currentWorld);
   }

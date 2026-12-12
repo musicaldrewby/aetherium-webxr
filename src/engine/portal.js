@@ -287,10 +287,10 @@ export function createPortal({
 export function createReturnPortal(position, rotationY = 0) {
   return createPortal({
     targetWorldId: 'hub',
-    title: 'Return to Sanctuary',
-    subtitle: 'Portal Observatory Hub',
-    colorA: '#f6c478',
-    colorB: '#6a7dff',
+    title: 'Return to Living Room',
+    subtitle: 'Interdimensional Portal Hub',
+    colorA: '#ff70c6',
+    colorB: '#48f5c8',
     position,
     rotationY,
   });

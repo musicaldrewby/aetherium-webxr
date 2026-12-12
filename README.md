@@ -3,7 +3,7 @@
 A lightweight, zero-build-step Three.js + WebXR portal observatory built for **Meta Quest (2 / 3 / 3S / Pro)** and desktop preview. Step through any shimmering portal arch to transition seamlessly between worlds **without ever leaving your VR session**.
 
 ## Included Worlds
-- **The Sanctuary (`hub`)** — Starlit floating observatory with a rotating celestial orrery, floating lanterns, and glowing portal arches (plus open slots for future worlds).
+- **Interdimensional Living Room (`hub`)** — Meow Wolf–inspired retro living room whose ceiling dissolves into a neon aurora nebula, featuring walk-through portals inside a glowing 1950s fridge, an oversized cosmic fireplace, and a crooked Victorian wardrobe—plus animated lava lamps, CRT TVs, spinning vinyl console, and two expansion portal slots (giant 1970s console TV & secret bookcase).
 - **Bioluminescent Grove (`bioluminescent-grove`)** — Midnight enchanted valley with crystal-bark trees, instanced glowing mushrooms, fireflies, interactive ripple pond, and pentatonic chimes.
 - **Cloudspire Rain Loft (`rain-observatory`)** — Cozy elevated rooftop pavilion with a glass rain skylight, animated falling rain, warm amber lanterns, neon skyline, and synthesized rain ambience.
 - **Astral Monolith (`astral-monolith`)** — Surreal twilight crystal desert under a ringed gas giant and animated aurora curtains, with levitating obsidian monoliths and harmonic pulse waves.
