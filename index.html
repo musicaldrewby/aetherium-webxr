@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Aetherium — WebXR Portal Hub</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="xr-canvas"></canvas>
+
+  <!-- Crosshair reticle (desktop preview mode) -->
+  <div id="reticle" class="reticle hidden" aria-hidden="true">
+    <div class="reticle-dot"></div>
+    <div id="reticle-label" class="reticle-label"></div>
+  </div>
+
+  <!-- Launch overlay -->
+  <div id="overlay" class="overlay">
+    <div class="overlay-card">
+      <div class="eyebrow">PERSONAL WEBXR SANCTUARY</div>
+      <h1>Aetherium</h1>
+      <p class="tagline">
+        A quiet portal observatory built for wandering. Step through any shimmering arch
+        to drift seamlessly between worlds—without leaving VR.
+      </p>
+
+      <div class="cta-row">
+        <button id="btn-enter-vr" class="btn btn-primary" disabled>
+          <span class="btn-dot"></span>
+          <span id="vr-btn-text">Checking WebXR…</span>
+        </button>
+        <button id="btn-enter-desktop" class="btn btn-secondary">
+          Explore on Desktop
+        </button>
+      </div>
+
+      <p id="xr-status-note" class="status-note"></p>
+
+      <div class="controls-grid">
+        <div class="control-block">
+          <h3>Meta Quest</h3>
+          <ul>
+            <li><strong>Left Stick</strong> — Smooth walk</li>
+            <li><strong>Right Stick</strong> — Snap turn / Teleport arc</li>
+            <li><strong>Trigger / Walk</strong> — Enter portal</li>
+            <li><strong>B / Y Button</strong> — Return to Hub</li>
+          </ul>
+        </div>
+        <div class="control-block">
+          <h3>Desktop Preview</h3>
+          <ul>
+            <li><strong>WASD / Arrows</strong> — Move (Shift to glide)</li>
+            <li><strong>Mouse / Drag</strong> — Look around</li>
+            <li><strong>Click / E / Walk</strong> — Enter portal</li>
+            <li><strong>H / M</strong> — Hub / Toggle audio</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal floating HUD (visible during desktop exploration, hidden in VR) -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-left">
+      <div class="world-badge">
+        <span id="hud-world-dot" class="world-dot"></span>
+        <div>
+          <div id="hud-world-name" class="world-name">The Sanctuary</div>
+          <div id="hud-world-sub" class="world-sub">Portal Observatory</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-center" id="hud-portals"></div>
+
+    <div class="hud-right">
+      <button id="btn-audio" class="hud-btn" title="Toggle Sound (M)">Sound On</button>
+      <button id="btn-hud-vr" class="hud-btn hud-btn-accent hidden" title="Enter VR">Enter VR</button>
+      <button id="btn-menu" class="hud-btn" title="Show Overlay">Menu</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
