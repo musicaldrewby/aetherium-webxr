@@ -175,9 +175,10 @@ export class LocomotionRig {
 
   _setupDesktopListeners() {
     window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (!this.desktopActive || this.inVR) return;
       this.keys.add(e.code);
-      if (e.code === 'KeyE' && this.hoveredPortal) {
+      if (e.code === 'KeyF' && this.hoveredPortal) {
         this.onPortalSelect(this.hoveredPortal);
       } else if (e.code === 'KeyH') {
         this.onReturnHub();
@@ -383,18 +384,24 @@ export class LocomotionRig {
   _updateDesktop(dt, boundsRadius, portalMeshes) {
     let moveZ = 0;
     let moveX = 0;
+    let moveY = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
+    if (this.keys.has('KeyE') || this.keys.has('Space')) moveY += 1;
+    if (this.keys.has('KeyQ') || this.keys.has('KeyC')) moveY -= 1;
 
+    const speed = WALK_SPEED * (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? SPRINT_MULTIPLIER : 1);
     if (moveX !== 0 || moveZ !== 0) {
-      const speed = WALK_SPEED * (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? SPRINT_MULTIPLIER : 1);
       this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
       this.right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
       const len = Math.hypot(moveX, moveZ);
       this.rig.position.addScaledVector(this.forward, (moveZ / len) * speed * dt);
       this.rig.position.addScaledVector(this.right, (moveX / len) * speed * dt);
+    }
+    if (moveY !== 0) {
+      this.rig.position.y = THREE.MathUtils.clamp(this.rig.position.y + moveY * (speed * 0.55) * dt, -3.5, 6.0);
     }
 
     // Center-screen portal raycast

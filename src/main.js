@@ -1,9 +1,15 @@
 import * as THREE from 'three';
+import { SparkRenderer } from '@sparkjsdev/spark';
 import { AmbientAudio } from './engine/audio.js';
 import { WarpTransition } from './engine/transition.js';
 import { LocomotionRig } from './engine/locomotion.js';
 import { WorldManager } from './engine/worldManager.js';
-import { WORLDS, createWorldsMap } from './worlds/registry.js';
+import { createSplatWorld } from './engine/splatWorldFactory.js';
+import {
+  createInitialWorldsMap,
+  buildCustomWorldConfig,
+  saveCustomUrlConfig,
+} from './worlds/registry.js';
 
 // DOM references
 const canvas = document.getElementById('xr-canvas');
@@ -11,28 +17,49 @@ const overlay = document.getElementById('overlay');
 const hud = document.getElementById('hud');
 const reticle = document.getElementById('reticle');
 const reticleLabel = document.getElementById('reticle-label');
+const loadingPill = document.getElementById('loading-pill');
+const loadingText = document.getElementById('loading-text');
+const dropZone = document.getElementById('drop-zone');
+
 const btnEnterVR = document.getElementById('btn-enter-vr');
 const vrBtnText = document.getElementById('vr-btn-text');
 const btnEnterDesktop = document.getElementById('btn-enter-desktop');
 const xrStatusNote = document.getElementById('xr-status-note');
+
 const hudWorldName = document.getElementById('hud-world-name');
 const hudWorldSub = document.getElementById('hud-world-sub');
 const hudWorldDot = document.getElementById('hud-world-dot');
 const hudPortals = document.getElementById('hud-portals');
+
+const btnAddWorld = document.getElementById('btn-add-world');
 const btnAudio = document.getElementById('btn-audio');
 const btnHudVR = document.getElementById('btn-hud-vr');
 const btnMenu = document.getElementById('btn-menu');
 const toast = document.getElementById('toast');
 
+// Modal controls
+const worldModal = document.getElementById('world-modal');
+const btnCloseModal = document.getElementById('btn-close-modal');
+const inputWorldName = document.getElementById('input-world-name');
+const inputWorldUrl = document.getElementById('input-world-url');
+const btnLoadUrl = document.getElementById('btn-load-url');
+const inputWorldFile = document.getElementById('input-world-file');
+const btnPickFile = document.getElementById('btn-pick-file');
+const btnFlipY = document.getElementById('btn-flip-y');
+const btnHeightUp = document.getElementById('btn-height-up');
+const btnHeightDown = document.getElementById('btn-height-down');
+const btnScaleUp = document.getElementById('btn-scale-up');
+const btnScaleDown = document.getElementById('btn-scale-down');
+
 let toastTimer = null;
-function showToast(msg, duration = 2600) {
+function showToast(msg, duration = 2800) {
   toast.textContent = msg;
   toast.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.add('hidden'), duration);
 }
 
-// Renderer & Scene setup (tuned for crisp 72–90Hz Meta Quest performance)
+// Renderer & Scene setup (tuned for SparkJS 2.4.0 photorealistic Gaussian Splats in WebXR)
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: true,
@@ -40,19 +67,26 @@ const renderer = new THREE.WebGLRenderer({
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMapping = THREE.NoToneMapping; // Preserves true photographic exposure of Gaussian Splats
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.08, 260);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 500);
+
+// SparkJS 2.4.0 Gaussian Splat renderer (maxStdDev sqrt(5) boosts Meta Quest VR frame rates)
+const spark = new SparkRenderer({
+  renderer,
+  maxStdDev: Math.sqrt(5),
+});
+scene.add(spark);
 
 const audio = new AmbientAudio();
 const transition = new WarpTransition(camera);
-const worldsMap = createWorldsMap();
+const worldsMap = createInitialWorldsMap();
 
 let worldManager = null;
+let customCount = 0;
 
 const locomotion = new LocomotionRig({
   renderer,
@@ -75,19 +109,23 @@ const locomotion = new LocomotionRig({
   },
 });
 
-// Build HUD quick-jump world buttons for convenient desktop testing
 const hudWorldButtons = new Map();
-WORLDS.forEach((w) => {
-  const btn = document.createElement('button');
-  btn.className = 'hud-btn';
-  btn.textContent = w.id === 'hub' ? 'Living Room' : w.name;
-  btn.addEventListener('click', () => {
-    audio.unlock();
-    worldManager.warpTo(w.id);
-  });
-  hudPortals.appendChild(btn);
-  hudWorldButtons.set(w.id, btn);
-});
+function rebuildHudWorldButtons() {
+  hudPortals.innerHTML = '';
+  hudWorldButtons.clear();
+  for (const w of worldsMap.values()) {
+    const btn = document.createElement('button');
+    btn.className = 'hud-btn';
+    btn.textContent = w.isHub ? 'Hub' : w.name;
+    btn.classList.toggle('active', worldManager?.currentWorldId === w.id);
+    btn.addEventListener('click', () => {
+      audio.unlock();
+      worldManager.warpTo(w.id);
+    });
+    hudPortals.appendChild(btn);
+    hudWorldButtons.set(w.id, btn);
+  }
+}
 
 worldManager = new WorldManager({
   scene,
@@ -104,22 +142,169 @@ worldManager = new WorldManager({
       btn.classList.toggle('active', id === def.id);
     });
   },
+  onLoadingChange(isLoading, name, err) {
+    if (isLoading) {
+      loadingText.textContent = `Streaming ${name}…`;
+      loadingPill.classList.remove('hidden');
+    } else {
+      loadingPill.classList.add('hidden');
+      if (err) {
+        showToast(`Could not load "${name}" — check CORS or file format.`, 4000);
+      }
+    }
+  },
 });
 
-// Load initial world (supports ?world=id URL parameter for direct testing)
-const initialWorld = new URLSearchParams(window.location.search).get('world');
-worldManager.loadImmediate(worldsMap.has(initialWorld) ? initialWorld : 'hub');
+rebuildHudWorldButtons();
+
+// Load initial world (supports ?world=id or ?splat=<url> for direct sharing!)
+const params = new URLSearchParams(window.location.search);
+const directSplat = params.get('splat');
+const initialWorld = params.get('world');
+
+if (directSplat) {
+  const cfg = buildCustomWorldConfig({
+    name: params.get('name') || 'Shared AI World',
+    splatUrl: directSplat,
+    flipX: params.get('flip') !== '0',
+    index: customCount++,
+  });
+  worldManager.registerWorld(createSplatWorld(cfg));
+  rebuildHudWorldButtons();
+  worldManager.loadImmediate(cfg.id);
+} else {
+  worldManager.loadImmediate(worldsMap.has(initialWorld) ? initialWorld : 'hub');
+}
+
+// Custom AI World Loading (URL + Local File + Drag & Drop)
+function addAndEnterCustomWorld({ name, splatUrl = null, fileBytes = null, fileName = null, persist = false }) {
+  const cfg = buildCustomWorldConfig({
+    name,
+    splatUrl,
+    fileBytes,
+    fileName,
+    flipX: true,
+    index: customCount++,
+  });
+  if (persist && splatUrl) {
+    saveCustomUrlConfig(cfg);
+  }
+  worldManager.registerWorld(createSplatWorld(cfg));
+  rebuildHudWorldButtons();
+  closeModal();
+  audio.unlock();
+  worldManager.warpTo(cfg.id);
+  showToast(`Added "${cfg.name}" to your Hub portals!`);
+}
+
+async function handleLocalSplatFile(file) {
+  if (!file) return;
+  const cleanName = inputWorldName.value.trim() || file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
+  showToast(`Reading ${file.name}…`, 2200);
+  try {
+    const buffer = await file.arrayBuffer();
+    addAndEnterCustomWorld({
+      name: cleanName,
+      fileBytes: new Uint8Array(buffer),
+      fileName: file.name,
+      persist: false,
+    });
+    inputWorldName.value = '';
+  } catch (err) {
+    console.error('Failed reading local splat file:', err);
+    showToast('Could not read that file.', 3200);
+  }
+}
+
+function openModal() {
+  locomotion.setDesktopActive(false);
+  worldModal.classList.remove('hidden');
+}
+
+function closeModal() {
+  worldModal.classList.add('hidden');
+  if (overlay.classList.contains('hidden') && !locomotion.inVR) {
+    locomotion.setDesktopActive(true);
+  }
+}
+
+btnAddWorld.addEventListener('click', openModal);
+btnCloseModal.addEventListener('click', closeModal);
+worldModal.addEventListener('click', (e) => {
+  if (e.target === worldModal) closeModal();
+});
+
+btnLoadUrl.addEventListener('click', () => {
+  const url = inputWorldUrl.value.trim();
+  if (!url) {
+    showToast('Paste a direct .spz / .splat / .ply HTTPS URL first.');
+    return;
+  }
+  const name = inputWorldName.value.trim() || url.split('/').pop().replace(/\.[^/.]+$/, '') || 'Custom AI World';
+  inputWorldUrl.value = '';
+  inputWorldName.value = '';
+  addAndEnterCustomWorld({ name, splatUrl: url, persist: true });
+});
+
+btnPickFile.addEventListener('click', () => inputWorldFile.click());
+inputWorldFile.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  handleLocalSplatFile(file);
+});
+
+// Live alignment controls for any imported AI splat
+btnFlipY.addEventListener('click', () => {
+  worldManager.currentWorld?.calibrate?.flipUpsideDown();
+  showToast('Flipped world orientation');
+});
+btnHeightUp.addEventListener('click', () => {
+  worldManager.currentWorld?.calibrate?.adjustHeight(-0.3);
+});
+btnHeightDown.addEventListener('click', () => {
+  worldManager.currentWorld?.calibrate?.adjustHeight(0.3);
+});
+btnScaleUp.addEventListener('click', () => {
+  worldManager.currentWorld?.calibrate?.adjustScale(1.15);
+});
+btnScaleDown.addEventListener('click', () => {
+  worldManager.currentWorld?.calibrate?.adjustScale(1 / 1.15);
+});
+
+// Global Drag & Drop for local .spz / .splat / .ply files
+let dragDepth = 0;
+window.addEventListener('dragenter', (e) => {
+  e.preventDefault();
+  dragDepth++;
+  dropZone.classList.remove('hidden');
+});
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) dropZone.classList.add('hidden');
+});
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  dropZone.classList.add('hidden');
+  const file = e.dataTransfer?.files?.[0];
+  if (file) {
+    if (!overlay.classList.contains('hidden')) enterDesktop();
+    handleLocalSplatFile(file);
+  }
+});
 
 // WebXR Session Detection & Entry
 let xrSupported = false;
 let currentXRSession = null;
+let hasEntered = false;
 
 async function detectWebXR() {
   if (!navigator.xr) {
     vrBtnText.textContent = 'WebXR Unavailable Here';
     xrStatusNote.textContent = window.isSecureContext
       ? 'Open on Meta Quest Browser to step inside in VR, or explore on desktop right now.'
-      : 'WebXR requires HTTPS on Quest — use the https://<LAN-IP>:8443 link from serve.py.';
+      : 'WebXR requires HTTPS on Quest — use GitHub Pages or https://<LAN-IP>:8443.';
     return;
   }
 
@@ -129,18 +314,16 @@ async function detectWebXR() {
       btnEnterVR.disabled = false;
       vrBtnText.textContent = 'Enter VR (Meta Quest)';
       btnHudVR.classList.remove('hidden');
-      xrStatusNote.textContent = 'WebXR immersive-vr ready. Put on your headset and step through any portal!';
+      xrStatusNote.textContent = 'WebXR ready! Step into photorealistic 6DoF Gaussian Splat worlds.';
     } else {
       vrBtnText.textContent = 'No VR Headset Detected';
-      xrStatusNote.textContent = 'Desktop mode is ready now — open this URL in Meta Quest Browser for VR.';
+      xrStatusNote.textContent = 'Explore in photorealistic 3D on desktop now — or open this URL on Meta Quest.';
     }
-  } catch (err) {
+  } catch {
     vrBtnText.textContent = 'WebXR Check Failed';
-    xrStatusNote.textContent = 'Desktop preview works immediately; use HTTPS when connecting from Meta Quest.';
+    xrStatusNote.textContent = 'Desktop preview works immediately; use HTTPS on Meta Quest.';
   }
 }
-
-let hasEntered = false;
 
 async function enterVR() {
   if (!xrSupported || currentXRSession) return;
@@ -159,6 +342,7 @@ async function enterVR() {
     overlay.classList.add('hidden');
     hud.classList.add('hidden');
     reticle.classList.add('hidden');
+    worldModal.classList.add('hidden');
     locomotion.setDesktopActive(false);
     if (!hasEntered && worldManager.currentWorld) {
       locomotion.setSpawn(worldManager.currentWorld.spawn.position, worldManager.currentWorld.spawn.rotationY);
@@ -181,7 +365,7 @@ function enterDesktop() {
     hasEntered = true;
   }
   locomotion.setDesktopActive(true);
-  showToast('Click scene to look around • WASD to walk • Walk into or click any portal');
+  showToast('Click to look • WASD + Q/E to move • Walk into or click any glowing portal');
 }
 
 btnEnterVR.addEventListener('click', enterVR);
@@ -190,6 +374,7 @@ btnEnterDesktop.addEventListener('click', enterDesktop);
 
 btnMenu.addEventListener('click', () => {
   locomotion.setDesktopActive(false);
+  worldModal.classList.add('hidden');
   overlay.classList.remove('hidden');
   hud.classList.add('hidden');
   reticle.classList.add('hidden');
@@ -202,6 +387,7 @@ btnAudio.addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   if (e.code === 'KeyM') {
     audio.unlock();
     const on = audio.toggleMute();
@@ -218,7 +404,7 @@ window.addEventListener('resize', () => {
 
 detectWebXR();
 
-// Main Render Loop (compatible with both WebXR 72–90Hz & Desktop RAF)
+// Main Render Loop (WebXR 72–90Hz + Desktop RAF)
 let lastTime = performance.now();
 let elapsed = 0;
 
@@ -227,12 +413,12 @@ renderer.setAnimationLoop((now) => {
   lastTime = now;
   elapsed += dt;
 
-  // Gently pan indoor preview camera before first entry
   if (!hasEntered && !locomotion.inVR && !locomotion.desktopActive) {
-    const pan = Math.sin(elapsed * 0.22);
-    locomotion.rig.position.set(pan * 2.1, 0, 2.35 + Math.cos(elapsed * 0.16) * 0.45);
-    camera.position.set(0, 1.9, 0);
-    camera.lookAt(pan * 0.6, 1.85, -4.5);
+    // Gentle subtle breathing pan inside the photorealistic Hub splat before clicking Enter
+    const sway = Math.sin(elapsed * 0.24);
+    locomotion.rig.position.set(sway * 0.45, 0, 1.35 + Math.cos(elapsed * 0.18) * 0.18);
+    camera.position.set(0, 1.6, 0);
+    camera.lookAt(sway * 0.15, 1.35, -2.8);
   } else {
     locomotion.update(dt, worldManager.currentWorld);
   }
@@ -240,11 +426,10 @@ renderer.setAnimationLoop((now) => {
   worldManager.update(dt, elapsed);
   transition.update(dt, elapsed);
 
-  // Update desktop reticle hover text
   if (locomotion.desktopActive && !locomotion.inVR) {
     if (locomotion.hoveredPortal) {
       reticle.classList.add('hovering');
-      reticleLabel.textContent = `Enter ${locomotion.hoveredPortal.title} (Click / E)`;
+      reticleLabel.textContent = `Enter ${locomotion.hoveredPortal.title} (Click)`;
     } else {
       reticle.classList.remove('hovering');
       reticleLabel.textContent = '';

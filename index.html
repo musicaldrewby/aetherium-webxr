@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Aetherium — WebXR Portal Hub</title>
+  <title>Aetherium — Photorealistic WebXR Gaussian Splat Portal Hub</title>
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+        "@sparkjsdev/spark": "https://sparkjs.dev/releases/spark/2.4.0/spark.module.js"
       }
     }
   </script>
@@ -17,20 +18,36 @@
 <body>
   <canvas id="xr-canvas"></canvas>
 
+  <!-- Drag & drop full-screen hint for local .spz / .ply / .splat files -->
+  <div id="drop-zone" class="drop-zone hidden">
+    <div class="drop-card">
+      <div class="eyebrow">DROP AI WORLD FILE</div>
+      <h2>Drop .spz, .splat, .ply, or .ksplat</h2>
+      <p>Loads straight into photorealistic 6DoF WebXR via SparkJS</p>
+    </div>
+  </div>
+
   <!-- Crosshair reticle (desktop preview mode) -->
   <div id="reticle" class="reticle hidden" aria-hidden="true">
     <div class="reticle-dot"></div>
     <div id="reticle-label" class="reticle-label"></div>
   </div>
 
+  <!-- Streaming status pill -->
+  <div id="loading-pill" class="loading-pill hidden">
+    <span class="spinner"></span>
+    <span id="loading-text">Streaming Gaussian Splat world…</span>
+  </div>
+
   <!-- Launch overlay -->
   <div id="overlay" class="overlay">
     <div class="overlay-card">
-      <div class="eyebrow">INTERDIMENSIONAL LIVING ROOM // WEBXR</div>
+      <div class="eyebrow">3D GAUSSIAN SPLATTING // WEBXR PORTAL HUB</div>
       <h1>Aetherium</h1>
       <p class="tagline">
-        A cozy retro living room splitting open into neon cosmos. Step through the glowing fridge,
-        roaring cosmic fireplace, or crooked wardrobe to drift between worlds—without leaving VR.
+        Photorealistic 6DoF 3D Gaussian Splat worlds powered by SparkJS &amp; Three.js.
+        Step through glowing energy portals on Meta Quest—or drop in your own AI worlds
+        from World Labs Marble, Luma, or Polycam.
       </p>
 
       <div class="cta-row">
@@ -51,17 +68,17 @@
           <ul>
             <li><strong>Left Stick</strong> — Smooth walk</li>
             <li><strong>Right Stick</strong> — Snap turn / Teleport arc</li>
-            <li><strong>Trigger / Walk</strong> — Enter portal</li>
+            <li><strong>Trigger / Walk</strong> — Enter glowing portal</li>
             <li><strong>B / Y Button</strong> — Return to Hub</li>
           </ul>
         </div>
         <div class="control-block">
-          <h3>Desktop Preview</h3>
+          <h3>Desktop &amp; Custom Worlds</h3>
           <ul>
-            <li><strong>WASD / Arrows</strong> — Move (Shift to glide)</li>
-            <li><strong>Mouse / Drag</strong> — Look around</li>
-            <li><strong>Click / E / Walk</strong> — Enter portal</li>
-            <li><strong>H / M</strong> — Hub / Toggle audio</li>
+            <li><strong>WASD / Q·E</strong> — Move &amp; adjust height</li>
+            <li><strong>Click / Drag</strong> — Look &amp; enter portals</li>
+            <li><strong>Drag &amp; Drop</strong> — Load local <code>.spz / .ply</code></li>
+            <li><strong>H / M</strong> — Return to Hub / Audio</li>
           </ul>
         </div>
       </div>
@@ -74,8 +91,8 @@
       <div class="world-badge">
         <span id="hud-world-dot" class="world-dot"></span>
         <div>
-          <div id="hud-world-name" class="world-name">Interdimensional Living Room</div>
-          <div id="hud-world-sub" class="world-sub">Meow Wolf–Style Portal Sanctuary</div>
+          <div id="hud-world-name" class="world-name">Hearthstone Lounge</div>
+          <div id="hud-world-sub" class="world-sub">Photorealistic Splat Hub</div>
         </div>
       </div>
     </div>
@@ -83,9 +100,62 @@
     <div class="hud-center" id="hud-portals"></div>
 
     <div class="hud-right">
+      <button id="btn-add-world" class="hud-btn hud-btn-cyan" title="Load .spz / .ply / .splat file or URL">+ Load AI World</button>
       <button id="btn-audio" class="hud-btn" title="Toggle Sound (M)">Sound On</button>
       <button id="btn-hud-vr" class="hud-btn hud-btn-accent hidden" title="Enter VR">Enter VR</button>
       <button id="btn-menu" class="hud-btn" title="Show Overlay">Menu</button>
+    </div>
+  </div>
+
+  <!-- Add / Calibrate Custom AI Gaussian Splat World Modal -->
+  <div id="world-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="eyebrow">IMPORT 3D GAUSSIAN SPLAT</div>
+          <h2>Load an AI-Generated World</h2>
+        </div>
+        <button id="btn-close-modal" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <p class="modal-desc">
+        Supports <strong>.spz</strong> (World Labs Marble), <strong>.splat</strong>, <strong>.ply</strong>,
+        <strong>.ksplat</strong>, and <strong>.sog</strong>. Local files load instantly in-browser;
+        HTTPS URLs are saved to your Hub portals.
+      </p>
+
+      <div class="modal-section">
+        <label class="field-label" for="input-world-name">World Name</label>
+        <input id="input-world-name" class="text-input" type="text" placeholder="e.g. Neon Tokyo Alley" />
+      </div>
+
+      <div class="modal-section">
+        <label class="field-label" for="input-world-url">Direct Splat URL (CORS-enabled HTTPS)</label>
+        <div class="inline-row">
+          <input id="input-world-url" class="text-input" type="url" placeholder="https://.../my-world.spz" />
+          <button id="btn-load-url" class="btn btn-primary btn-sm">Load URL</button>
+        </div>
+      </div>
+
+      <div class="modal-divider"><span>OR CHOOSE A LOCAL FILE</span></div>
+
+      <div class="modal-section">
+        <input id="input-world-file" type="file" accept=".spz,.splat,.ply,.ksplat,.sog,.zip" class="hidden" />
+        <button id="btn-pick-file" class="btn btn-secondary full-width">
+          Choose Local .spz / .ply / .splat File
+        </button>
+      </div>
+
+      <div class="calibrate-box">
+        <div class="field-label">Current World Alignment (if an AI export is upside-down or shifted)</div>
+        <div class="calibrate-row">
+          <button id="btn-flip-y" class="hud-btn">Flip Upside-Down</button>
+          <button id="btn-height-up" class="hud-btn">Floor Down (−0.3m)</button>
+          <button id="btn-height-down" class="hud-btn">Floor Up (+0.3m)</button>
+          <button id="btn-scale-up" class="hud-btn">Scale +15%</button>
+          <button id="btn-scale-down" class="hud-btn">Scale −15%</button>
+        </div>
+      </div>
     </div>
   </div>
 
